@@ -1,0 +1,30 @@
+name: Hourly CSFloat Price Sync
+
+on:
+  schedule:
+    # Her saat başı çalışır (dakika 0)
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+jobs:
+  sync-prices:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Vercel hourly price & FX sync
+        run: |
+          if [ -z "${{ secrets.CRON_URL }}" ] || [ -z "${{ secrets.CRON_SECRET }}" ]; then
+            echo "CRON_URL ve CRON_SECRET repository secrets tanımlı olmalıdır."
+            exit 1
+          fi
+
+          http_code=$(curl -sS -o response.json -w "%{http_code}" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "${{ secrets.CRON_URL }}")
+
+          cat response.json
+          echo ""
+          echo "HTTP Status: $http_code"
+
+          if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
+            exit 1
+          fi
