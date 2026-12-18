@@ -15,6 +15,7 @@ import {
   getStatusStats,
   type SlotType,
 } from './db';
+import { isValidKnifeType, type KnifeTypeName } from './knifeTypes';
 
 export type HarmonyMode =
   | 'monochromatic'
@@ -53,6 +54,7 @@ export interface RecommendRequest {
   budgetStrategy?: BudgetStrategy;
   allowNeutralAccents?: boolean;
   minWearPreference?: MinWearPreference;
+  preferredKnifeType?: string | null;
   lockedSkins?: LockedSkinInput;
 }
 
@@ -65,6 +67,7 @@ export interface NormalizedRecommendRequest {
   budgetStrategy: BudgetStrategy;
   allowNeutralAccents: boolean;
   minWearPreference: MinWearPreference;
+  preferredKnifeType: KnifeTypeName | null;
   lockedSkins: Partial<Record<SlotType, { skinId: string; wear?: string }>>;
 }
 
@@ -194,6 +197,7 @@ export interface RecommendResponse {
     budgetStrategy: BudgetStrategy;
     allowNeutralAccents: boolean;
     minWearPreference: MinWearPreference;
+    preferredKnifeType: KnifeTypeName | null;
     selectedPalette: Array<{
       id: string;
       name: string;
@@ -524,6 +528,23 @@ export function validateRecommendInput(
     );
   }
 
+  let preferredKnifeType: KnifeTypeName | null = null;
+  if (
+    body.preferredKnifeType !== undefined &&
+    body.preferredKnifeType !== null &&
+    body.preferredKnifeType !== '' &&
+    body.preferredKnifeType !== 'all'
+  ) {
+    if (typeof body.preferredKnifeType !== 'string') {
+      throw new Error('preferredKnifeType metin olmalıdır.');
+    }
+    const trimmedKnife = body.preferredKnifeType.trim();
+    if (!isValidKnifeType(trimmedKnife)) {
+      throw new Error(`Geçersiz bıçak modeli: "${trimmedKnife}"`);
+    }
+    preferredKnifeType = trimmedKnife;
+  }
+
   const lockedSkins: Partial<
     Record<SlotType, { skinId: string; wear?: string }>
   > = {};
@@ -569,6 +590,7 @@ export function validateRecommendInput(
     budgetStrategy,
     allowNeutralAccents,
     minWearPreference,
+    preferredKnifeType,
     lockedSkins,
   };
 }
@@ -1539,6 +1561,19 @@ export async function generateRecommendations(
     );
   }
 
+  // Apply preferredKnifeType filter when knife is not locked
+  if (input.preferredKnifeType && !input.lockedSkins.knife) {
+    const filteredKnives = bySlotAll.knife.filter(
+      (c) => c.weaponName === input.preferredKnifeType
+    );
+    if (filteredKnives.length === 0) {
+      throw new Error(
+        `Seçilen bıçak modeli (${input.preferredKnifeType}) için fiyatlı skin bulunamadı.`
+      );
+    }
+    bySlotAll.knife = filteredKnives;
+  }
+
   // Apply minWearPreference and lockedSkins constraints
   const lockedSlots = new Set<SlotType>();
   const lockedCandidateBySlot = {} as Partial<Record<SlotType, ScoredCandidate>>;
@@ -1727,7 +1762,9 @@ export async function generateRecommendations(
       minimumFull9SlotUSD: roundTo(minPairCents / 100, 2),
       minimumFull9SlotTRY: minPairTRY,
       additionalNeededTRY,
-      message: `9 slotun tamamı (en ucuz bıçak + eldiven dahil) için minimum ${minPairTRY.toLocaleString('tr-TR')} TL gereklidir (+${additionalNeededTRY.toLocaleString('tr-TR')} TL ek bütçe).`,
+      message: input.preferredKnifeType
+        ? `Seçilen ${input.preferredKnifeType} modeli + eldiven + 7 silah için minimum ${minPairTRY.toLocaleString('tr-TR')} TL gereklidir (+${additionalNeededTRY.toLocaleString('tr-TR')} TL ek bütçe).`
+        : `9 slotun tamamı (en ucuz bıçak + eldiven dahil) için minimum ${minPairTRY.toLocaleString('tr-TR')} TL gereklidir (+${additionalNeededTRY.toLocaleString('tr-TR')} TL ek bütçe).`,
     };
 
     const canBuild7Weapons = maxTotalCents >= min7WeaponsCents;
@@ -1736,7 +1773,9 @@ export async function generateRecommendations(
       : 'below_minimum';
 
     const budgetWarning = canBuild7Weapons
-      ? `Girilen ${input.budgetTRY.toLocaleString('tr-TR')} TL bütçe bıçak + eldiven + 7 silah (minimum ${minimumThresholds.full9SlotTRY.toLocaleString('tr-TR')} TL) için yeterli değil. Bütçenize sığan en uyumlu 7 Silah Kombosu oluşturuldu.`
+      ? input.preferredKnifeType
+        ? `Girilen ${input.budgetTRY.toLocaleString('tr-TR')} TL bütçe seçilen ${input.preferredKnifeType} + eldiven + 7 silah (minimum ${minimumThresholds.full9SlotTRY.toLocaleString('tr-TR')} TL) için yeterli değil. Bütçenize sığan en uyumlu 7 Silah Kombosu oluşturuldu.`
+        : `Girilen ${input.budgetTRY.toLocaleString('tr-TR')} TL bütçe bıçak + eldiven + 7 silah (minimum ${minimumThresholds.full9SlotTRY.toLocaleString('tr-TR')} TL) için yeterli değil. Bütçenize sığan en uyumlu 7 Silah Kombosu oluşturuldu.`
       : `Girilen ${input.budgetTRY.toLocaleString('tr-TR')} TL bütçe en ucuz 7 silah kombosu (${minimumThresholds.weapons7TRY.toLocaleString('tr-TR')} TL) için bile yetersiz. En düşük bütçeli 7 silah önerisi gösteriliyor.`;
 
     const packages: ComboPackage[] = [];
@@ -1816,6 +1855,7 @@ export async function generateRecommendations(
         budgetStrategy: input.budgetStrategy,
         allowNeutralAccents: input.allowNeutralAccents,
         minWearPreference: input.minWearPreference,
+        preferredKnifeType: input.preferredKnifeType,
         selectedPalette: input.selectedColors.map((c) => ({
           id: c.id,
           name: c.name,
@@ -2092,6 +2132,7 @@ export async function generateRecommendations(
       budgetStrategy: input.budgetStrategy,
       allowNeutralAccents: input.allowNeutralAccents,
       minWearPreference: input.minWearPreference,
+      preferredKnifeType: input.preferredKnifeType,
       selectedPalette: input.selectedColors.map((c) => ({
         id: c.id,
         name: c.name,

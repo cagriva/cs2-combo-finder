@@ -201,7 +201,57 @@ async function main(): Promise<void> {
   );
   summarize('Senaryo 5: 2.000 TL | Düşük Bütçe Fallback (7 Silah)', r5);
 
-  console.log('\nTüm 5 öneri motoru senaryosu başarıyla doğrulandı!');
+  // Scenario 6: Single knife model filter (Karambit)
+  const s6: RecommendRequest = {
+    selectedColors: ['sector-11-ring-5'],
+    harmonyMode: 'complementary',
+    budgetTRY: 50_000,
+    budgetStrategy: 'balanced',
+    allowNeutralAccents: true,
+    preferredKnifeType: 'Karambit',
+  };
+  const r6 = await generateRecommendations(s6);
+  assertPackageInvariants('Scenario 6 (Karambit)', r6, 'full_9_slot');
+  assert.equal(r6.input.preferredKnifeType, 'Karambit');
+  for (const pkg of r6.packages) {
+    assert.equal(
+      pkg.slots.knife!.weaponName,
+      'Karambit',
+      `Scenario 6 (${pkg.id}): expected Karambit, got ${pkg.slots.knife!.weaponName}`
+    );
+    for (const alt of pkg.slots.knife!.alternatives) {
+      assert.equal(
+        alt.weaponName,
+        'Karambit',
+        `Scenario 6 (${pkg.id}): knife alternative ${alt.name} must also be Karambit`
+      );
+    }
+  }
+  summarize('Senaryo 6: 50.000 TL | Bıçak Modeli: Karambit', r6);
+
+  // Scenario 7: Knife model too expensive for budget (Butterfly Knife at 10.000 TL)
+  const s7: RecommendRequest = {
+    selectedColors: ['sector-4-ring-5'],
+    harmonyMode: 'analogous',
+    budgetTRY: 10_000,
+    budgetStrategy: 'balanced',
+    allowNeutralAccents: true,
+    preferredKnifeType: 'Butterfly Knife',
+  };
+  const r7 = await generateRecommendations(s7);
+  assertPackageInvariants('Scenario 7 (Butterfly fallback)', r7, 'weapons_only_fallback');
+  assert.ok(
+    r7.budgetWarning?.includes('Butterfly Knife'),
+    'Scenario 7: budgetWarning must mention Butterfly Knife'
+  );
+  assert.equal(
+    r7.minimumFullComboSuggestion?.knife.weaponName,
+    'Butterfly Knife',
+    'Scenario 7: minimumFullComboSuggestion knife must be Butterfly Knife'
+  );
+  summarize('Senaryo 7: 10.000 TL | Bıçak Modeli: Butterfly Knife Fallback', r7);
+
+  console.log('\nTüm 7 öneri motoru senaryosu başarıyla doğrulandı!');
 }
 
 main().catch((err) => {

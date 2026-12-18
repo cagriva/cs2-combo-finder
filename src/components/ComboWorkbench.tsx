@@ -12,6 +12,7 @@ import type {
   WearOption,
 } from '@/lib/comboEngine';
 import type { SlotType } from '@/lib/db';
+import { OTHER_KNIFE_TYPES, POPULAR_KNIFE_TYPES } from '@/lib/knifeTypes';
 import type { StatusPayload } from '@/lib/scheduler';
 import { ColorWheelPicker } from './ColorWheelPicker';
 import {
@@ -22,6 +23,7 @@ import {
   ShieldAlertIcon,
   SparklesIcon,
 } from './Icons';
+import { InGamePreviewStudio } from './InGamePreviewStudio';
 import { SkinCard } from './SkinCard';
 import { TopStatusBar } from './TopStatusBar';
 
@@ -201,6 +203,7 @@ export function ComboWorkbench({
   const [budgetStrategy, setBudgetStrategy] = useState<BudgetStrategy>('balanced');
   const [minWearPreference, setMinWearPreference] = useState<MinWearPreference>('any');
   const [allowNeutralAccents, setAllowNeutralAccents] = useState(true);
+  const [preferredKnifeType, setPreferredKnifeType] = useState<string>('');
   const [lockedSkins, setLockedSkins] = useState<
     Partial<Record<SlotType, { skinId: string; wear: string; name: string }>>
   >({});
@@ -254,6 +257,7 @@ export function ComboWorkbench({
           budgetStrategy,
           allowNeutralAccents,
           minWearPreference,
+          preferredKnifeType: preferredKnifeType || null,
           lockedSkins: payloadLocks,
         }),
       });
@@ -600,6 +604,57 @@ export function ComboWorkbench({
               </div>
             </div>
 
+            {/* Knife Model Filter */}
+            <div className="space-y-2 border-t border-slate-800/80 pt-4">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="knife-type-select"
+                  className="text-xs font-semibold uppercase tracking-wider text-slate-300"
+                >
+                  Bıçak Modeli
+                </label>
+                {preferredKnifeType && (
+                  <button
+                    type="button"
+                    onClick={() => setPreferredKnifeType('')}
+                    className="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200 transition hover:bg-amber-500/25"
+                  >
+                    Tümü
+                  </button>
+                )}
+              </div>
+              <select
+                id="knife-type-select"
+                value={preferredKnifeType}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setPreferredKnifeType(val);
+                  if (val && lockedSkins.knife) {
+                    const next = { ...lockedSkins };
+                    delete next.knife;
+                    setLockedSkins(next);
+                  }
+                }}
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-100 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+              >
+                <option value="">Tümü (En Uyumlu Bıçak)</option>
+                <optgroup label="Popüler Bıçaklar">
+                  {POPULAR_KNIFE_TYPES.map((k) => (
+                    <option key={k} value={k}>
+                      {k}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Diğer Bıçak Modelleri">
+                  {OTHER_KNIFE_TYPES.map((k) => (
+                    <option key={k} value={k}>
+                      {k}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+            </div>
+
             {/* Min Wear & Neutral Accents */}
             <div className="space-y-3 border-t border-slate-800/80 pt-4">
               <div>
@@ -918,6 +973,9 @@ export function ComboWorkbench({
                     </div>
                   </div>
                 </div>
+
+                {/* 2.5D/3D FPS In-Game Preview Studio */}
+                <InGamePreviewStudio activePackage={activePackage} />
 
                 {/* Top Featured Row: Knife + Gloves */}
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
